@@ -1,0 +1,190 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CUSTOMER
+  AGENT
+  ADMIN
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  WAITING_ON_CUSTOMER
+  RESOLVED
+  CLOSED
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum TicketCategory {
+  BILLING
+  TECHNICAL
+  ACCOUNT
+  GENERAL
+}
+
+enum NotificationType {
+  TICKET_CREATED
+  TICKET_ASSIGNED
+  NEW_MESSAGE
+  STATUS_CHANGED
+  SLA_BREACHED
+}
+
+enum AuditAction {
+  TICKET_CREATED
+  STATUS_CHANGED
+  ASSIGNED
+  PRIORITY_CHANGED
+  RATED
+}
+
+model User {
+  id           String    @id @default(uuid())
+  name         String    @db.VarChar(50)
+  email        String    @unique @db.VarChar(255)
+  passwordHash String
+  role         Role      @default(CUSTOMER)
+  isActive     Boolean   @default(true)
+  lastLoginAt  DateTime?
+  avatarUrl    String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  refreshTokens   RefreshToken[]
+  ticketsCreated  Ticket[]       @relation("CustomerTickets")
+  ticketsAssigned Ticket[]       @relation("AgentTickets")
+
+  messages      Message[]
+  attachments   Attachment[]
+  notifications Notification[]
+  auditLogs     AuditLog[]
+
+  @@index([role, isActive])
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  userId    String
+  tokenHash String    @unique
+  userAgent String?
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Ticket {
+  id              String         @id @default(uuid())
+  number          Int            @unique @default(autoincrement())
+  title           String         @db.VarChar(120)
+  description     String
+  category        TicketCategory
+  priority        TicketPriority @default(MEDIUM)
+  status          TicketStatus   @default(OPEN)
+  customerId      String
+  assignedAgentId String?
+  slaDueAt        DateTime
+  isOverdue       Boolean        @default(false)
+  firstResponseAt DateTime?
+  resolvedAt      DateTime?
+  closedAt        DateTime?
+  lastMessageAt   DateTime?
+  ratingScore     Int?
+  ratingComment   String?        @db.VarChar(500)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  customer      User  @relation("CustomerTickets", fields: [customerId], references: [id], onDelete: Restrict)
+  assignedAgent User? @relation("AgentTickets", fields: [assignedAgentId], references: [id], onDelete: SetNull)
+
+  messages      Message[]
+  attachments   Attachment[]
+  notifications Notification[]
+  auditLogs     AuditLog[]
+
+  @@index([customerId, createdAt])
+  @@index([assignedAgentId, status])
+  @@index([status, slaDueAt])
+  @@index([status, priority])
+}
+
+model Message {
+  id        String   @id @default(uuid())
+  ticketId  String
+  senderId  String
+  body      String   @db.VarChar(2000)
+  createdAt DateTime @default(now())
+
+  ticket Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  sender User   @relation(fields: [senderId], references: [id], onDelete: Restrict)
+
+  attachments Attachment[]
+
+  @@index([ticketId, createdAt])
+}
+
+model Attachment {
+  id           String   @id @default(uuid())
+  ticketId     String
+  messageId    String?
+  uploadedById String
+  url          String
+  publicId     String
+  fileName     String
+  mimeType     String
+  sizeBytes    Int
+  createdAt    DateTime @default(now())
+
+  ticket     Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  message    Message? @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  uploadedBy User     @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  @@index([ticketId])
+  @@index([messageId])
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  type      NotificationType
+  title     String           @db.VarChar(150)
+  body      String?          @db.VarChar(500)
+  ticketId  String?
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  ticket Ticket? @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isRead, createdAt])
+}
+
+model AuditLog {
+  id        String      @id @default(uuid())
+  ticketId  String
+  actorId   String?
+  action    AuditAction
+  fromValue String?
+  toValue   String?
+  createdAt DateTime    @default(now())
+
+  ticket Ticket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  actor  User?  @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([ticketId, createdAt])
+}
