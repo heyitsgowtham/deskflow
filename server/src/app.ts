@@ -8,6 +8,7 @@ import { asyncHandler } from "./utils/asyncHandler";
 import { sendSuccess } from "./utils/response";
 import { notFound } from "./middlewares/notFound";
 import { errorHandler } from "./middlewares/errorHandler";
+import authRoutes from "./modules/auth/auth.routes";
 
 const app = express();
 
@@ -26,12 +27,7 @@ app.get(
   })
 );
 
-app.get(
-  "/api/v1/hello",
-  asyncHandler(async (_req, res) => {
-    sendSuccess(res, { message: "Hello Gowtham" });
-  })
-);
+app.use("/api/v1/auth", authRoutes);
 
 // Idhu rendum eppovume kadaisi-la
 app.use(notFound);

@@ -41,6 +41,12 @@ export async function login(input: LoginInput, userAgent?: string) {
         throw new AppError(401, "INVALID_CREDENTIALS", "Invalid email or password");
     }
 
+
+    const isMatch = await bcrypt.compare(input.password, user.passwordHash)
+    if(!isMatch){
+        throw new AppError(401, "INVALID_CREDENTIALS", 'Invalid email or password ')
+    }
+
     if(!user.isActive){
         throw new AppError(403, "ACCOUNT_DISABLED", "your account has been disabled");
     }
