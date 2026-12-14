@@ -2,7 +2,7 @@ import { prisma } from "../../config/prisma";
 import { AppError } from "../../utils/AppError";
 import type { SignupInput, LoginInput } from "./auth.schema";
 import bcrypt from "bcrypt";
-import  { createRefreshToken, signAccessToken } from "./token.service";
+import  { createRefreshToken, signAccessToken, hashToken } from "./token.service";
 import type { User } from "@prisma/client";
 
 function toPublicUser(user: User){
@@ -57,4 +57,52 @@ export async function login(input: LoginInput, userAgent?: string) {
     const refreshToken = await createRefreshToken(user.id, userAgent)
 
     return {user: toPublicUser(user), accessToken, refreshToken}
+}
+
+
+export async function getMe(userId: string){
+    const user = await prisma.user.findUnique({where: {id: userId}});
+    if(!user){
+        throw new AppError(404, "USER_NOT_FOUND", "User not found")
+    }
+    return toPublicUser(user);
+}
+
+
+
+export async function refresh(rawToken: string | undefined, userAgent?: string) {
+  if (!rawToken) {
+    throw new AppError(401, "UNAUTHORIZED", "Please log in");
+  }
+
+  const stored = await prisma.refreshToken.findUnique({
+    where: { tokenHash: hashToken(rawToken) },
+    include: { user: true },
+  });
+
+  
+  if (!stored || stored.revokedAt || stored.expiresAt < new Date() || !stored.user.isActive) {
+    throw new AppError(401, "INVALID_REFRESH_TOKEN", "Session expired, please log in again");
+  }
+
+
+  await prisma.refreshToken.update({
+    where: { id: stored.id },
+    data: { revokedAt: new Date() },
+  });
+
+ 
+  const accessToken = signAccessToken(stored.user.id, stored.user.role);
+  const refreshToken = await createRefreshToken(stored.user.id, userAgent);
+
+  return { user: toPublicUser(stored.user), accessToken, refreshToken };
+}
+
+export async function logout(rawToken: string | undefined) {
+  if (!rawToken) return;   // cookie illana onnum panna vendaam
+
+  await prisma.refreshToken.updateMany({
+    where: { tokenHash: hashToken(rawToken), revokedAt: null },
+    data: { revokedAt: new Date() },
+  });
 }

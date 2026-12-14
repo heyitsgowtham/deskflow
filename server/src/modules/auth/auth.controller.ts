@@ -26,3 +26,27 @@ export async function login(req: Request, res: Response): Promise<void>{
     setRefreshCookie(res, result.refreshToken);
     sendSuccess(res, {user: result.user, accessToken: result.accessToken})
 }
+
+export async function me(req: Request, res:Response): Promise<void>{
+    const user = await authService.getMe(req.user!.id)
+    sendSuccess(res, {user})
+}
+
+export async function refresh(req: Request, res: Response): Promise<void> {
+  const result = await authService.refresh(req.cookies?.refreshToken, req.get("user-agent"));
+  setRefreshCookie(res, result.refreshToken);
+  sendSuccess(res, { user: result.user, accessToken: result.accessToken });
+}
+
+export async function logout(req: Request, res: Response): Promise<void> {
+  await authService.logout(req.cookies?.refreshToken);
+
+  res.clearCookie("refreshToken", {
+    httpOnly: true,
+    secure: env.NODE_ENV === "production",
+    sameSite: env.NODE_ENV === "production" ? "none" : "lax",
+    path: "/api/v1/auth",
+  });
+
+  sendSuccess(res, null);
+}
